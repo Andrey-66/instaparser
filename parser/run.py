@@ -93,9 +93,13 @@ def wait_for_manual_auth(server_url: str, reason: str = f"Авторизация
         password = driver_manager.start_vnc_session()
         driver_manager.start_manual_chrome()
 
+        # схема (http/https) зависит от того, удалось ли поднять TLS в websockify
+        host = server_url.split('://', 1)[-1].rstrip('/')
+        vnc_base_url = f"{driver_manager.vnc_scheme}://{host}"
+
         notify_admin(
             f"⚠️ {reason}\n\n"
-            f"Открой в браузере:\n{server_url}:6080/vnc.html?autoconnect=1&password={password}\n\n"
+            f"Открой в браузере:\n{vnc_base_url}:6080/vnc.html?autoconnect=1&password={password}\n\n"
             f"Залогинься в Instagram и отправь /auth_done"
         )
 

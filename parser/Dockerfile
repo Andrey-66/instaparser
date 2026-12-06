@@ -12,6 +12,7 @@ RUN apt-get update && \
         x11vnc \
         novnc \
         websockify \
+        openssl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -22,6 +22,7 @@ class DriverManager:
         self._xvfb_proc = None
         self._vnc_proc = None
         self._novnc_proc = None
+        self.vnc_scheme = 'http'
 
     def _kill_zombie_chromes(self):
         """Убивает зависшие процессы Chrome/Chromium перед новым запуском"""
@@ -160,8 +161,24 @@ class DriverManager:
         )
         time.sleep(1)
 
+        # Самоподписанный сертификат, чтобы пароль VNC не ходил по сети открытым текстом
+        cert = '/tmp/novnc.pem'
+        cmd = ['websockify', '--web=/usr/share/novnc/', '6080', 'localhost:5900']
+        self.vnc_scheme = 'http'
+        try:
+            if not os.path.exists(cert):
+                subprocess.run(
+                    ['openssl', 'req', '-new', '-x509', '-days', '365', '-nodes',
+                     '-subj', '/CN=instaparser', '-out', cert, '-keyout', cert],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            cmd = ['websockify', '--cert', cert, '--web=/usr/share/novnc/', '6080', 'localhost:5900']
+            self.vnc_scheme = 'https'
+        except (OSError, subprocess.CalledProcessError):
+            logger.warning("Не удалось создать сертификат, noVNC работает по http")
+
         self._novnc_proc = subprocess.Popen(
-            ['websockify', '--web=/usr/share/novnc/', '6080', 'localhost:5900'],
+            cmd,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         time.sleep(1)
