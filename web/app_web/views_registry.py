@@ -83,7 +83,8 @@ class SecureAdminIndexView(AdminIndexView):
                     "label": post.instagram_post_id,
                 })
 
-        response = jsonify(profiles=list(rows.values()), parser_activity=parser_activity())
+        profiles_with_subscribers = [row for row in rows.values() if row["subscribers"]]
+        response = jsonify(profiles=profiles_with_subscribers, parser_activity=parser_activity())
         response.headers["Cache-Control"] = "no-store"
         return response
 
