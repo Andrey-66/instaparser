@@ -5,18 +5,25 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-ADMIN_CHAT_ID = os.getenv("ADMIN_TELEGRAM_ID")
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
-
 
 def notify_admin(message: str):
-    if not TELEGRAM_TOKEN or not ADMIN_CHAT_ID:
-        logger.warning("TELEGRAM_TOKEN or ADMIN_TELEGRAM_ID not set, skipping admin notification")
+    _send_notification(os.getenv("ADMIN_TELEGRAM_ID"), message)
+
+
+def notify_auth_chat(message: str):
+    chat_id = os.getenv("AUTH_TELEGRAM_CHAT_ID") or os.getenv("ADMIN_TELEGRAM_ID")
+    _send_notification(chat_id, message)
+
+
+def _send_notification(chat_id: str | None, message: str):
+    token = os.getenv("TELEGRAM_TOKEN")
+    if not token or not chat_id:
+        logger.warning("Telegram token or destination chat ID missing, skipping notification")
         return
     try:
         response = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-            json={"chat_id": ADMIN_CHAT_ID, "text": message},
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": message},
             timeout=10,
         )
         if not response.ok:

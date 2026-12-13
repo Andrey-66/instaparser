@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from selenium.common.exceptions import WebDriverException
 import logging
 
-from app_parser.api.notify import notify_admin
+from app_parser.api.notify import notify_auth_chat
 from app_parser.api.posts import get_posts
 from app_parser.api.profiles import get_profiles
 from app_parser.autentefication.cooke import load_cookies, save_cookies
@@ -97,10 +97,10 @@ def wait_for_manual_auth(server_url: str, reason: str = f"Авторизация
         host = server_url.split('://', 1)[-1].rstrip('/')
         vnc_base_url = f"{driver_manager.vnc_scheme}://{host}"
 
-        notify_admin(
+        notify_auth_chat(
             f"⚠️ {reason}\n\n"
             f"Открой в браузере:\n{vnc_base_url}:6080/vnc.html?autoconnect=1&password={password}\n\n"
-            f"Залогинься в Instagram и отправь /auth_done"
+            "Войди в Instagram и отправь /auth_done ответом на это сообщение."
         )
 
         logger.info("Ожидаем ручной авторизации через noVNC...")
