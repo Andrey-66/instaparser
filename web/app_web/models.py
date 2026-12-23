@@ -62,6 +62,14 @@ class TelegramUser(database.Model):
         return f'<TelegramUser {self.telegram_id}>'
 
 
+class TelegramInvite(database.Model):
+    id = database.Column(database.Integer, primary_key=True)
+    token_hash = database.Column(database.String(64), unique=True, nullable=False)
+    expires_at = database.Column(database.DateTime, nullable=False)
+    used_at = database.Column(database.DateTime)
+    used_by = database.Column(database.String(255))
+
+
 class AdminUser(UserMixin, database.Model):
     id = database.Column(database.Integer, primary_key=True)
     username = database.Column(database.String(255), unique=True, nullable=False)

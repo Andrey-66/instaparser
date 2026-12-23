@@ -1,6 +1,8 @@
 import json
 import os
 import re
+from datetime import datetime
+from hashlib import sha256
 from hmac import compare_digest
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -8,12 +10,57 @@ from urllib.request import urlopen
 import click
 from flask import Blueprint, jsonify, request
 from flask.cli import with_appcontext
+from sqlalchemy.exc import IntegrityError
 
 from app_web.db import database
 
-from app_web.models import TelegramUser, Profile
+from app_web.models import TelegramInvite, TelegramUser, Profile
 
 router = Blueprint('api_telegram_user', __name__, url_prefix='/api')
+
+
+@router.route('/telegram-users/redeem-invite', methods=['POST'])
+def redeem_invite():
+    bot_token = os.environ.get('TOKEN')
+    authorization = request.headers.get('Authorization', '')
+    if not bot_token or not compare_digest(authorization.encode(), f'Bearer {bot_token}'.encode()):
+        return jsonify({}), 401
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return jsonify({}), 400
+    token = payload.get('token')
+    telegram_id = payload.get('telegram_id')
+    username = payload.get('username')
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', token):
+        return jsonify({}), 400
+    if not isinstance(telegram_id, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', telegram_id):
+        return jsonify({}), 400
+    if username is not None and (
+        not isinstance(username, str) or not re.fullmatch(r'[A-Za-z0-9_]{1,32}', username)
+    ):
+        return jsonify({}), 400
+
+    now = datetime.utcnow()
+    claimed = TelegramInvite.query.filter(
+        TelegramInvite.token_hash == sha256(token.encode()).hexdigest(),
+        TelegramInvite.used_at.is_(None),
+        TelegramInvite.expires_at > now,
+    ).update({'used_at': now, 'used_by': telegram_id})
+    if not claimed:
+        database.session.rollback()
+        return jsonify({}), 410
+    user = TelegramUser.query.filter_by(telegram_id=telegram_id).first()
+    if user is None:
+        user = TelegramUser(telegram_id=telegram_id)
+        database.session.add(user)
+    user.username = username
+    user.is_active = True
+    try:
+        database.session.commit()
+    except IntegrityError:
+        database.session.rollback()
+        return jsonify({}), 409
+    return jsonify({}), 200
 
 
 @router.route('/telegram-users/<int:telegram_id>', methods=['GET'])

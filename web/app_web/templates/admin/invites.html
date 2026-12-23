@@ -1,0 +1,16 @@
+{% extends 'admin/master.html' %}
+{% block body %}
+<h2>Приглашение в Telegram</h2>
+<p>Ссылка действует 24 часа и позволяет одному пользователю получить доступ к боту.</p>
+<form method="post">
+  {{ form.hidden_tag() }}
+  <button type="submit" class="btn btn-primary">Создать приглашение</button>
+</form>
+{% if link %}
+<div class="form-group" style="margin-top: 20px;">
+  <label for="invite-link">Ссылка для пользователя</label>
+  <input id="invite-link" class="form-control" type="text" readonly value="{{ link }}" onclick="this.select()">
+  <p class="help-block">Скопируйте ссылку сейчас. Она отображается только при создании.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -16,6 +16,7 @@ from app_telegram.commands.auth_done import auth_done, chat_id
 from app_telegram.commands.force_auth import force_auth
 from app_telegram.commands.my_subscriptions import my_subscriptions
 from app_telegram.commands.subscribe import subscribe
+from app_telegram.commands.start import start
 from app_telegram.commands.unsubscribe import unsubscribe
 from app_telegram.utils.files import delete_directory, folder_has_files
 from app_telegram.utils.notify import notify_admin
@@ -156,6 +157,7 @@ def main():
     auth_token = os.getenv("TOKEN")
     application = Application.builder().token(auth_token).read_timeout(30).connect_timeout(30).build()
     job_queue = application.job_queue
+    application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("subscribe", subscribe))
     application.add_handler(CommandHandler("unsubscribe", unsubscribe))
     application.add_handler(CommandHandler("mysubscriptions", my_subscriptions))

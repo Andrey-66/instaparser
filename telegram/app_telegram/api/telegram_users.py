@@ -33,3 +33,17 @@ def update_telegram_username(telegram_id, username, token):
         response.raise_for_status()
     except requests.RequestException:
         logger.warning('Could not sync username for Telegram user %s', telegram_id)
+
+
+def redeem_invite(telegram_id, username, invite_token, bot_token):
+    try:
+        response = requests.post(
+            f'{URL}/api/telegram-users/redeem-invite',
+            json={'telegram_id': str(telegram_id), 'username': username, 'token': invite_token},
+            headers={'Authorization': f'Bearer {bot_token}'},
+            timeout=10,
+        )
+        return response.status_code
+    except requests.RequestException:
+        logger.warning('Could not redeem invite for Telegram user %s', telegram_id)
+        return None
