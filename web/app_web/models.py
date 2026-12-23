@@ -62,6 +62,12 @@ class TelegramUser(database.Model):
         return f'<TelegramUser {self.telegram_id}>'
 
 
+class StoryDirectSettings(database.Model):
+    id = database.Column(database.Integer, primary_key=True)
+    recipient = database.Column(database.String(30), nullable=False)
+    thread_id = database.Column(database.String(64), nullable=False)
+
+
 class TelegramInvite(database.Model):
     id = database.Column(database.Integer, primary_key=True)
     token_hash = database.Column(database.String(64), unique=True, nullable=False)

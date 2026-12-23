@@ -34,3 +34,5 @@ def setup_admin():
     admin.add_view(BaseAdminView(TelegramUser, database.session))
     from app_web.admins.invites import TelegramInviteView
     admin.add_view(TelegramInviteView(name='Приглашения', endpoint='telegram_invites'))
+    from app_web.admins.story_settings import StorySettingsView
+    admin.add_view(StorySettingsView(name='Настройки Stories', endpoint='story_direct_admin'))

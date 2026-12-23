@@ -1,0 +1,17 @@
+{% extends 'admin/master.html' %}
+{% block body %}
+<h2>Настройки Stories</h2>
+<p>Парсер использует эту переписку для получения ссылки на одиночную историю.</p>
+<form method="post">
+  {{ form.hidden_tag() }}
+  {% for field in [form.recipient, form.thread_id] %}
+  <div class="form-group{% if field.errors %} has-error{% endif %}">
+    {{ field.label }}
+    {{ field(class_='form-control') }}
+    {% for error in field.errors %}<p class="help-block">{{ error }}</p>{% endfor %}
+  </div>
+  {% endfor %}
+  <p class="help-block">Откройте переписку из Instagram-аккаунта парсера и скопируйте её адрес.</p>
+  <button type="submit" class="btn btn-primary">Сохранить</button>
+</form>
+{% endblock %}

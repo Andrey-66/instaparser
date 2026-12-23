@@ -25,6 +25,7 @@ import logging
 
 from app_parser.api.notify import notify_admin
 from app_parser.api.profiles import get_profile, update_profile
+from app_parser.api.story_settings import get_story_settings
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +192,10 @@ class InstagramParser:
                 actions.send_keys(Keys.ARROW_RIGHT).perform()
             return stories
         else:
+            direct_settings = get_story_settings()
+            if direct_settings is None:
+                return []
+            recipient, thread_id = direct_settings
             open_page(self.driver, f'https://www.instagram.com/stories/{profile_name}/', 'get_stories')
             try:
                 view_story_button = WebDriverWait(self.driver, 5).until(
@@ -218,10 +223,10 @@ class InstagramParser:
                         return []
                 focused_element.click()
                 time.sleep(3)
-                self.driver.switch_to.active_element.send_keys('gwawladebola\n')
+                self.driver.switch_to.active_element.send_keys(f'{recipient}\n')
                 time.sleep(5)
                 user_element = WebDriverWait(self.driver, 5).until(
-                    EC.element_to_be_clickable((By.XPATH, f"//span[contains(text(), 'gwawladebola')]"))
+                    EC.element_to_be_clickable((By.XPATH, f"//span[contains(text(), '{recipient}')]"))
                 )
                 user_element.click()
                 time.sleep(1)
@@ -234,7 +239,7 @@ class InstagramParser:
             except Exception as e:
                 logger.error(f'Error while getting story {profile_name}: {e}')
                 return []
-            open_page(self.driver, 'https://www.instagram.com/direct/t/18016020287648589/', 'get_stories')
+            open_page(self.driver, f'https://www.instagram.com/direct/t/{thread_id}/', 'get_stories')
             time.sleep(5)
             with suppress(TimeoutException):
                 not_now_button = WebDriverWait(self.driver, 5).until(
