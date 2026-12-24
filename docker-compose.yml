@@ -76,15 +76,9 @@ services:
     volumes:
       - ./content:/content
     restart: on-failure
-    # Свопа на хосте нет (free -h: Swap 0B) — своп-трэшинг был неверной
-    # гипотезой, и OOM-килла в момент зависаний 22.07 тоже не было (journalctl
-    # -k пуст), т.е. упор был не в память. Лимит здесь — просто защитный
-    # потолок при total ~1.7ГБ (см. free -h), чтобы Chrome не мог вытеснить
-    # остальные сервисы, если реальная причина зависаний всё же когда-нибудь
-    # проявится как утечка памяти. memswap_limit = mem_limit, чтобы при
-    # достижении потолка cgroup убивал процесс сразу, а не давал ему повиснуть.
+    # При пиках нагрузки Chromium может использовать доступный swap хоста.
     mem_limit: 950m
-    memswap_limit: 950m
+    memswap_limit: -1
     networks:
       - backend
     command: ["sh", "/app/restart_wrapper.sh"]
