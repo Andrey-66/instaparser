@@ -99,8 +99,6 @@ def clean_and_get_big_imgs(driver, url, save_dir):
 def selenium_save_image(driver, image_url, save_path):
     driver.execute_script("window.open('');")
     driver.switch_to.window(driver.window_handles[-1])
-    driver.get(image_url)
-
     get_base64_js = """
     var canvas = document.createElement('canvas');
     var img = document.querySelector('img');
@@ -112,16 +110,19 @@ def selenium_save_image(driver, image_url, save_path):
     """
 
     try:
+        driver.get(image_url)
         time.sleep(2)
-        base64_image = driver.execute_script(get_base64_js)
-
         import base64
+        image = base64.b64decode(driver.execute_script(get_base64_js), validate=True)
+        if not image:
+            raise ValueError('Empty image')
         with open(save_path, "wb") as fh:
-            fh.write(base64.decodebytes(base64_image.encode()))
-        logger.info(f"File saved as: {save_path}")
-
-    except Exception as e:
-        logger.error(f"Error: {e}")
+            fh.write(image)
+        logger.info("File saved as: %s (%d bytes)", save_path, len(image))
+        return True
+    except Exception:
+        logger.exception("Failed to save image to %s", save_path)
+        return False
     finally:
         driver.close()
         driver.switch_to.window(driver.window_handles[0])
@@ -150,7 +151,6 @@ def get_text_preview(driver, author_url, post_shortcode, save_dir, download_prev
                 logger.info(f"✅ Description saved successfully in: {file_path}")
                 if download_preview:
                     selenium_save_image(driver, img_src, f"{save_dir}/image_{int(time.time_ns())}.jpg")
-                    logger.info(f"✅ Preview saved successfully in: {save_dir}/image_{int(time.time_ns())}.jpg")
                 else:
                     logger.info(f"✅ Don't download the preview.")
                 return
@@ -221,8 +221,7 @@ def selenium_story_download(driver, url, save_dir):
             src = img.get_attribute("src")
             if src and size['w'] > 400:
                 os.makedirs(save_dir, exist_ok=True)
-                selenium_save_image(driver, src, f"{save_dir}/image.jpg")
-                return True
+                return selenium_save_image(driver, src, f"{save_dir}/image.jpg")
         except Exception as e:
             continue
     return False

@@ -1,8 +1,10 @@
 import asyncio
 import logging
 import os
+import subprocess
 import time
 from datetime import datetime
+from html import escape
 from logging.handlers import RotatingFileHandler
 from random import uniform
 
@@ -18,7 +20,7 @@ from app_telegram.commands.my_subscriptions import my_subscriptions
 from app_telegram.commands.subscribe import subscribe
 from app_telegram.commands.start import start
 from app_telegram.commands.unsubscribe import unsubscribe
-from app_telegram.utils.files import delete_directory, folder_has_files
+from app_telegram.utils.files import delete_directory, prepare_content
 from app_telegram.utils.notify import notify_admin
 from app_telegram.utils.send_content import send_content
 
@@ -30,6 +32,7 @@ logger = logging.getLogger(__name__)
 MAX_SEND_ATTEMPTS = 3
 
 def setup_logging():
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -56,22 +59,17 @@ async def background_monitoring(context):
                 instagram_profile = get_profile(instagram_profile_username)
                 link = post.get('instagram_post_id')
                 file = post.get('file_path')
-                file = '../'+file
                 media_type = post.get('media_type')
                 post_id = post.get('id')
                 telegram_ids = instagram_profile.get("telegram_ids")
+                if not telegram_ids:
+                    logger.warning('No recipients for %s', link)
+                    continue
                 errors_count = post.get('errors_count') or 0
                 no_audio = post.get('no_audio', False)
                 logger.info(f'Sending post {link}')
-                if not folder_has_files(file):
-                    logger.error(f'Folder {file} is empty or does not exist')
-                    delete_directory(file)
-                    update_post(post_id, is_sent=False, is_downloaded=False)
-                    continue
-
                 if errors_count >= MAX_SEND_ATTEMPTS:
                     logger.error(f'Post {link} exceeded {MAX_SEND_ATTEMPTS} send attempts, dropping from queue')
-                    delete_directory(file)
                     update_post(post_id, is_downloaded=False)
                     await notify_admin(
                         bot,
@@ -84,28 +82,22 @@ async def background_monitoring(context):
                 # упадёт (например OOM) прямо во время send_content, счётчик
                 # уже сохранён и после рестарта пост не уйдёт в бесконечный
                 # цикл повторной отправки одного и того же поста.
-                update_post(post_id, errors_count=errors_count + 1)
+                if not update_post(post_id, errors_count=errors_count + 1):
+                    continue
+                try:
+                    content = await asyncio.to_thread(prepare_content, file, media_type)
+                except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+                    logger.error('Invalid content for %s: %s', link, e)
+                    update_post(post_id, is_downloaded=False)
+                    continue
+
+                labels = {'reel': 'Рилс', 'post': 'Пост', 'story': 'История'}
+                header = f"<a href='{escape(link)}'>{labels[media_type]}</a> от {escape(instagram_profile_username)}"
                 media_failed = False
                 for telegram_id in telegram_ids:
                     logger.info(f'Sending {link} to {telegram_id}')
-                    if media_type == 'reel':
-                        await bot.send_message(chat_id=telegram_id,
-                                               text=f"<a href='{link}'>Рилс</a> от {instagram_profile_username}",
-                                               parse_mode="HTML")
-                    elif media_type == 'post':
-                        await bot.send_message(chat_id=telegram_id,
-                                               text=f"<a href='{link}'>Пост</a> от {instagram_profile_username}",
-                                               parse_mode="HTML")
-                    elif media_type == 'story':
-                        await bot.send_message(chat_id=telegram_id,
-                                               text=f"<a href='{link}'>История</a> от {instagram_profile_username}",
-                                               parse_mode="HTML")
-                    else:
-                        continue
-                    await asyncio.sleep(10)
-
                     try:
-                        await send_content(file, telegram_id, bot)
+                        await send_content(content, telegram_id, bot, header)
                     except Exception as e:
                         logger.error(f'Failed to send media for {link} to {telegram_id}: {e}')
                         media_failed = True
@@ -130,18 +122,13 @@ async def background_monitoring(context):
 
                     await asyncio.sleep(uniform(30, 60))
 
-                delete_directory(file)
                 if media_failed:
-                    # Попытка учтена (errors_count уже увеличен выше) — на
-                    # следующем цикле либо попробуем снова, либо, если попытки
-                    # исчерпаны, отправка будет прервана веткой выше.
                     update_post(post_id, is_downloaded=False)
                     continue
-                # Отправка удалась — откатываем счётчик попыток к значению
-                # до этой попытки, а не сбрасываем в 0, чтобы не терять
-                # информацию о том, что посту потребовались повторы.
-                update_post(post_id, is_sent=True, sent_at=datetime.now().isoformat(),
-                           sent_to=', '.join(telegram_ids), errors_count=errors_count)
+                # Only release files after the API confirms delivery. The parser owns retries.
+                if update_post(post_id, is_sent=True, sent_at=datetime.now().isoformat(),
+                               sent_to=', '.join(telegram_ids), errors_count=errors_count):
+                    delete_directory(file)
                 time.sleep(3)
             except Exception as e:
                 logger.error(f"Error while sending post: {e}")

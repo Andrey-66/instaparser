@@ -78,14 +78,22 @@ def iqsaved_download(driver, url, dir_path=None):
                 logger.error(f"Error while getting photo url {i + 1}: {e}")
                 return False
 
+        if not photo_links and not video_links:
+            logger.warning("Iqsaved returned no media links for %s (%s)", url, dir_path)
+            return False
         os.makedirs(dir_path, exist_ok=True)
         for link in photo_links:
-            response = requests.get(link, stream=True)
+            response = requests.get(link, stream=True, timeout=30)
+            response.raise_for_status()
             file_path = os.path.join(dir_path, f"photo_{int(time.time_ns())}.jpg")
             with open(file_path, 'wb') as f:
                 for chunk in response.iter_content(chunk_size=8192):
                     f.write(chunk)
-            logger.debug(f"✅ Photo saved successfully in: {file_path}")
+            if not os.path.getsize(file_path):
+                logger.warning("Empty Iqsaved photo: %s", file_path)
+                os.remove(file_path)
+                return False
+            logger.info("Iqsaved photo saved: %s", file_path)
             time.sleep(5)
         for link in video_links:
             response = requests.get(link, stream=True, timeout=30)

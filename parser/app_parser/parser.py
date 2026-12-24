@@ -268,6 +268,10 @@ class InstagramParser:
     def parse_posts(self, posts):
         total = len(posts)
         for i, post in enumerate(posts, 1):
+            # A previously published folder means this is a retry requested by Telegram.
+            attempts = (post.get('errors_count') or 0) if post.get('file_path') else 0
+            if post.get('is_sent') or post.get('is_downloaded') or attempts >= 3:
+                continue
             sleep_minutes = uniform(60, 240)
             logger.info(f"[{i}/{total}] Скачивание поста: {post.get('instagram_post_id')} | Sleep {sleep_minutes / 60:.1f} min")
             set_activity("pause", until=time.time() + sleep_minutes)
@@ -280,9 +284,11 @@ class InstagramParser:
             set_activity("download", media_type=media_type, url=url, username=username)
             if not url.endswith("/"):
                 url += "/"
+            # Only the parser clears failed attempts. Different posts never share a folder.
+            folder = f"../content/post-{post['id']}"
+            delete_directory(folder)
             if media_type == 'story':
                 story_id = url.split('/')[-2]
-                folder = f"../content/{username}-{story_id}"
                 open_page(self.driver, url, __name__)
                 time.sleep(1)
                 if self.driver.current_url != url:
@@ -292,15 +298,15 @@ class InstagramParser:
                     continue
 
                 if selenium_story_download(self.driver, url, folder):
-                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                 no_audio=folder_has_silent_video(folder))
                     logger.info(f"Selenium download success for {story_id}")
                     continue
 
-                if story_iqsaved_download(self.driver, story_id ,author_name, folder):
-                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                if story_iqsaved_download(self.driver, story_id, author_name, folder):
+                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                 no_audio=folder_has_silent_video(folder))
-                    logger.info(f"Selenium download success for {story_id}")
+                    logger.info(f"Iqsaved download success for {story_id}")
                     continue
 
                 logger.warning(f'Story {url} is not downloaded')
@@ -309,33 +315,32 @@ class InstagramParser:
                 continue
 
             shortcode = url.split("/")[-2]
-            folder = f"../content/{username}-{shortcode}"
             try:
                 if instaloader_download(shortcode, folder):
                     logger.info(f"Instaloader download success for {shortcode}")
-                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                 no_audio=folder_has_silent_video(folder))
                     continue
                 author_url = f'https://www.instagram.com/{author_name}/'
                 if media_type == 'reel':
                     if post_iqsaved_download(self.driver, shortcode, author_url, folder):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                     no_audio=folder_has_silent_video(folder))
                         logger.info(f"Iqsaved download success for {shortcode}")
                         continue
                     if selenium_download(self.driver, url, folder, author_name):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                     no_audio=folder_has_silent_video(folder))
                         logger.info(f"Selenium download success for {shortcode}")
                         continue
                 else:
                     if selenium_download(self.driver, url, folder, author_name):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                     no_audio=folder_has_silent_video(folder))
                         logger.info(f"Selenium download success for {shortcode}")
                         continue
                     if post_iqsaved_download(self.driver, shortcode, author_url, folder):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=0,
+                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
                                     no_audio=folder_has_silent_video(folder))
                         logger.info(f"Iqsaved download success for {shortcode}")
                         continue
