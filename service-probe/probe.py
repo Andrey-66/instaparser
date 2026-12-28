@@ -53,6 +53,10 @@ def browser():
 
 
 def challenge(driver):
+    if "cloudflare" in driver.title.lower() and driver.execute_script(
+        "return /sorry, you have been blocked/i.test(document.body?.innerText || '')"
+    ):
+        return "cf_blocked"
     for entry in driver.get_log("performance"):
         event = json.loads(entry["message"])["message"]
         if event["method"] != "Network.responseReceived":

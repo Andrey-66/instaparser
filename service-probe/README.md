@@ -27,7 +27,7 @@ docker run --rm --init --memory 700m --memory-swap 1200m instaparser-probe \
 - candidate — найдено декодируемое медиа. Совпадение с публикацией, полнота карусели и слышимость звука требуют отдельной проверки.
 - profile_only — StorySaver получает имя профиля. Результат может относиться к другой сторис.
 - photo_only — для рилса нашлись только картинки.
-- cf_challenge — получен заголовок cf-mitigated со значением challenge. possible_challenge — предположение по заголовку страницы.
+- cf_blocked — Cloudflare показал страницу с явным отказом в доступе. cf_challenge — получен заголовок cf-mitigated со значением challenge. possible_challenge — предположение по заголовку страницы.
 - no_form, no_links, redirected_domain — проверка не нашла ожидаемую форму или ссылки либо сайт сменил домен. Возможны изменения вёрстки. Такие результаты сами по себе не доказывают блокировку.
 - no_valid_media — подробности по ссылкам в files. html означает ответ со страницей, invalid_media — ошибку декодирования. unsupported — пропущенный тип контента.
 
