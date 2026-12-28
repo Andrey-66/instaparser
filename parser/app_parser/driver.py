@@ -41,6 +41,7 @@ class DriverManager:
             self._kill_zombie_chromes()
 
         chrome_options = Options()
+        chrome_options.set_capability("goog:loggingPrefs", {"performance": "ALL"})
 
         chrome_options.add_argument("--disable-dev-shm-usage")
         chrome_options.add_argument("--no-sandbox")
@@ -76,7 +77,7 @@ class DriverManager:
             if debug:
                 chrome_options.binary_location = 'E:\projects\instaparser\chrome-win64\chrome.exe'
             else:
-                chrome_options.add_argument("--headless=old")
+                chrome_options.add_argument("--headless=new")
             self.driver = webdriver.Chrome(options=chrome_options)
             self.driver.set_page_load_timeout(30)
             self.driver.implicitly_wait(10)

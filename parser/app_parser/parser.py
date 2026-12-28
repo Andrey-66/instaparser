@@ -11,9 +11,10 @@ from selenium.webdriver.support.wait import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
 from app_parser.api.posts import create_post, get_posts, update_post, delete_post
-from app_parser.download.instaloader_download import instaloader_download
+# from app_parser.download.instaloader_download import instaloader_download
+from app_parser.download.instagram_video import instagram_video_download
 from app_parser.download.iqsaved_download import post_iqsaved_download, story_iqsaved_download
-from app_parser.download.selenium_download import selenium_download, selenium_story_download
+from app_parser.download.selenium_download import get_text_preview, selenium_download, selenium_story_download
 from app_parser.driver import driver_manager
 from app_parser.utils.activity import checked_profiles, set_activity
 from app_parser.utils.files import delete_directory
@@ -280,72 +281,56 @@ class InstagramParser:
             author_name = post.get('profile_username')
             errors_count = post.get('errors_count')
             media_type = post.get('media_type')
-            username = post.get('profile_username')
-            set_activity("download", media_type=media_type, url=url, username=username)
+            set_activity("download", media_type=media_type, url=url, username=author_name)
             if not url.endswith("/"):
                 url += "/"
             # Only the parser clears failed attempts. Different posts never share a folder.
             folder = f"../content/post-{post['id']}"
             delete_directory(folder)
-            if media_type == 'story':
-                story_id = url.split('/')[-2]
-                open_page(self.driver, url, __name__)
-                time.sleep(1)
-                if self.driver.current_url != url:
-                    logger.info(f'Story {url} is not found')
-                    delete_directory(folder)
-                    delete_post(post.get('id'))
-                    continue
-
-                if selenium_story_download(self.driver, url, folder):
-                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                no_audio=folder_has_silent_video(folder))
-                    logger.info(f"Selenium download success for {story_id}")
-                    continue
-
-                if story_iqsaved_download(self.driver, story_id, author_name, folder):
-                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                no_audio=folder_has_silent_video(folder))
-                    logger.info(f"Iqsaved download success for {story_id}")
-                    continue
-
-                logger.warning(f'Story {url} is not downloaded')
-                delete_directory(folder)
-                update_post(post.get('id'), is_downloaded=False, errors_count=errors_count + 1)
-                continue
-
             shortcode = url.split("/")[-2]
+            author_url = f'https://www.instagram.com/{author_name}/'
             try:
-                if instaloader_download(shortcode, folder):
-                    logger.info(f"Instaloader download success for {shortcode}")
-                    update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                no_audio=folder_has_silent_video(folder))
-                    continue
-                author_url = f'https://www.instagram.com/{author_name}/'
-                if media_type == 'reel':
-                    if post_iqsaved_download(self.driver, shortcode, author_url, folder):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                    no_audio=folder_has_silent_video(folder))
-                        logger.info(f"Iqsaved download success for {shortcode}")
-                        continue
-                    if selenium_download(self.driver, url, folder, author_name):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                    no_audio=folder_has_silent_video(folder))
-                        logger.info(f"Selenium download success for {shortcode}")
-                        continue
+                downloaded = False
+                if media_type in ('story', 'reel'):
+                    downloaded = instagram_video_download(self.driver, url, folder, media_type)
+                    if downloaded and media_type == 'reel':
+                        try:
+                            get_text_preview(self.driver, author_url, shortcode, folder)
+                        except Exception as exc:
+                            logger.warning("Preview unavailable for %s: %s", shortcode, type(exc).__name__)
+
+                # Instaloader is disabled after repeated 401/403 responses.
+                # if not downloaded and media_type != 'story':
+                #     downloaded = instaloader_download(shortcode, folder)
+                if not downloaded:
+                    if media_type == 'story':
+                        open_page(self.driver, url, __name__)
+                        time.sleep(1)
+                        if self.driver.current_url != url:
+                            logger.info(f'Story {url} is not found')
+                            delete_directory(folder)
+                            delete_post(post.get('id'))
+                            continue
+                        downloaded = selenium_story_download(self.driver, url, folder)
+                        if not downloaded:
+                            downloaded = story_iqsaved_download(self.driver, shortcode, author_name, folder)
+                    elif media_type == 'reel':
+                        downloaded = post_iqsaved_download(self.driver, shortcode, author_url, folder)
+                        if not downloaded:
+                            downloaded = selenium_download(self.driver, url, folder, author_name)
+                    else:
+                        downloaded = selenium_download(self.driver, url, folder, author_name)
+                        if not downloaded:
+                            downloaded = post_iqsaved_download(self.driver, shortcode, author_url, folder)
+
+                if downloaded:
+                    if update_post(post['id'], is_downloaded=True, file_path=folder[3:], errors_count=attempts,
+                                   no_audio=folder_has_silent_video(folder)):
+                        logger.info("Downloaded %s %s", media_type, shortcode)
                 else:
-                    if selenium_download(self.driver, url, folder, author_name):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                    no_audio=folder_has_silent_video(folder))
-                        logger.info(f"Selenium download success for {shortcode}")
-                        continue
-                    if post_iqsaved_download(self.driver, shortcode, author_url, folder):
-                        update_post(post.get('id'), is_downloaded=True, file_path=folder[3:], errors_count=attempts,
-                                    no_audio=folder_has_silent_video(folder))
-                        logger.info(f"Iqsaved download success for {shortcode}")
-                        continue
-                delete_directory(folder)
-                update_post(post.get('id'), is_downloaded=False, errors_count=errors_count + 1)
+                    logger.warning("Download failed for %s %s", media_type, shortcode)
+                    delete_directory(folder)
+                    update_post(post['id'], is_downloaded=False, errors_count=errors_count + 1)
             except DRIVER_ERRORS as e:
                 delete_directory(folder)
                 update_post(post.get('id'), is_downloaded=False, errors_count=errors_count + 1)
